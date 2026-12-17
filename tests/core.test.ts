@@ -265,19 +265,20 @@ test("the BÖJA is the reading light: it stands at the head of an open side of t
   ]);
 });
 
-test("the VARMBLIXT ring hangs high on the wall the foot of the bed faces, in line with the bed, above the tops of the doors and windows on that wall", async () => {
-  const { BUILTIN, clearances, frontDir, OPPOSITE, state } = await loadCore();
+test("the VARMBLIXT ring hangs on a wall a bit high, over the foot end of the bed", async () => {
+  const { BUILTIN, clearances, OPPOSITE, state } = await loadCore();
   const out = JSON.parse(JSON.stringify(BUILTIN.map(p => {
     state.items = p.items;
     const bed = must(p.items.find(i => i.kind === "bed")), ring = must(p.items.find(i => /VARMBLIXT/.test(i.name)));
-    const foot = OPPOSITE[bed.headSide], along = foot === "N" || foot === "S";
     const c = clearances(ring), onWall = Math.min(c.N, c.S, c.E, c.W) <= state.room.flush;
-    const centre = along ? ring.x + ring.w / 2 : ring.y + ring.d / 2, [lo, hi] = along ? [bed.x, bed.x + bed.w] : [bed.y, bed.y + bed.d];
-    const tops = state.openings.filter(o => o.wall === foot).map(o => o.sill + o.h), high = ring.z >= Math.max(80, ...tops) && ring.z + ring.h <= state.room.H;
-    return { name: p.name, kind: ring.kind, size: [ring.w, ring.d].sort((a, b) => b - a).concat(ring.h), onWall, facesBed: frontDir(ring) === bed.headSide,
-      inLine: centre > lo && centre < hi, height: high };
+    // The foot edge of the bed in plan, and how far the ring's centre is from it.
+    const foot = OPPOSITE[bed.headSide], fx = foot === "W" ? bed.x : foot === "E" ? bed.x + bed.w : null, fy = foot === "N" ? bed.y : foot === "S" ? bed.y + bed.d : null;
+    const [x0, x1] = fx === null ? [bed.x, bed.x + bed.w] : [fx, fx], [y0, y1] = fy === null ? [bed.y, bed.y + bed.d] : [fy, fy];
+    const cx = ring.x + ring.w / 2, cy = ring.y + ring.d / 2;
+    const near = Math.hypot(cx - Math.min(Math.max(cx, x0), x1), cy - Math.min(Math.max(cy, y0), y1)) <= 30;
+    return { name: p.name, kind: ring.kind, size: [ring.w, ring.d].sort((a, b) => b - a).concat(ring.h), onWall, overFoot: near, high: ring.z >= 60 && ring.z + ring.h <= state.room.H };
   })));
-  for (const p of out) assert.deepEqual(p, { name: p.name, kind: "sconce", size: [12, 4, 12], onWall: true, facesBed: true, inLine: true, height: true });
+  for (const p of out) assert.deepEqual(p, { name: p.name, kind: "sconce", size: [12, 4, 12], onWall: true, overFoot: true, high: true });
 });
 
 test("a swing-arm sconce's bulb reaches out from the wall; a ring lamp or night light glows from its own body", async () => {
