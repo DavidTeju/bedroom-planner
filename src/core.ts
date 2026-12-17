@@ -89,6 +89,8 @@ export const WALLS: Record<Wall, string> = { N: "North", E: "East", S: "South", 
 export const ENDS: Record<Wall, [Wall, Wall]> = { N: ["W", "E"], E: ["N", "S"], S: ["E", "W"], W: ["S", "N"] };
 export const CLOCKWISE: Record<Wall, Wall> = { N: "E", E: "S", S: "W", W: "N" };
 
+// A fresh id for a piece. Above state, because loading an old save can add pieces.
+export const uid = () => "i" + Date.now().toString(36) + Math.floor(Math.random() * 1e4);
 export let state = load();
 export let selId: string | null = null;
 export let storageOk = true;
@@ -96,7 +98,7 @@ export let plans: Plan[] = loadPlans();
 export let armedKey: string | null = null, armTimer: ReturnType<typeof setTimeout> | undefined;
 
 export function loadPlans(): Plan[] {
-  try { return JSON.parse(localStorage.getItem(PLANS_KEY) || "[]"); }
+  try { return (JSON.parse(localStorage.getItem(PLANS_KEY) || "[]") as Plan[]).map(retirePlan); }
   catch (e) { console.warn("Could not read saved plans:", e); storageOk = false; return []; }
 }
 export function savePlans() {
@@ -128,8 +130,32 @@ export function normalize(s: State): State {
     it.solid ??= it.h > 1;
     it.headH ??= 0; it.headT ??= 3; it.headSide ??= "S";
   }
+  s.items = retire(s.items, s.planId);
   return s;
 }
+// Pieces the room file has retired, gone or renamed, in a layout saved before then. A save holding one
+// no preset makes predates the change (a preset's name, like a floor lamp's, may be a piece added
+// since): its retired pieces go or take their new names where they stand, and the lights its
+// ready-made layout has that it lacks come in where that layout puts them. basedOn is the layout it
+// was opened from; otherwise it goes by the ready-made layout it shares the most pieces in place with.
+export function retire(items: Item[], basedOn: string | null): Item[] {
+  const retired = (it: Item) => ROOM.retired.find(r => r.name === it.name);
+  if (!items.some(it => retired(it) && !PRESETS.some(p => p[0] === it.name))) return items;
+  const inPlace = (p: Plan) => p.items.filter(b => items.some(it => it.name === b.name && it.x === b.x && it.y === b.y)).length;
+  const base = BUILTIN.find(p => p.id === basedOn) ?? BUILTIN.reduce<Plan | undefined>((a, b) => (a && inPlace(a) >= inPlace(b) ? a : b), undefined);
+  const kept = items.flatMap(it => {
+    const r = retired(it);
+    if (!r) return [it];
+    if (!r.now) return [];
+    const twin = base?.items.find(b => b.name === r.now);
+    return [{ ...it, name: r.now, ...(twin && { lm: twin.lm, down: twin.down }) }];
+  });
+  const isLight = (it: Item) => kindOf(it) === "lamp" || kindOf(it) === "sconce";
+  const missing = (base?.items ?? []).filter(b => isLight(b) && !kept.some(it => it.name === b.name));
+  return [...kept, ...missing.map(b => ({ ...structuredClone(b), id: kept.some(it => it.id === b.id) ? uid() : b.id }))];
+}
+// A saved plan, which is not one of the ready-made layouts, with its retired pieces brought up to date.
+function retirePlan(p: Plan): Plan { return { ...p, items: retire(p.items, null) }; }
 export function load(): State {
   try {
     const raw = localStorage.getItem(KEY);
@@ -154,7 +180,6 @@ export const keys = <K extends string>(o: Record<K, unknown>): K[] => Object.key
 export const n = (v: number | string): number => +(+v).toFixed(1);
 export const ftin = (v: number): string => { const f = Math.floor(v / 12), i = n(v - f * 12); return f + "′" + (i ? " " + i + "″" : ""); };
 export const sel = (): Item | null => state.items.find(i => i.id === selId) || null;
-export const uid = () => "i" + Date.now().toString(36) + Math.floor(Math.random() * 1e4);
 
 /* ---------- geometry ---------- */
 export const bumpRect = (): Rect => { const r = state.room; return { x: r.W - r.bx, y: 0, w: r.bx, d: r.by }; };
@@ -761,7 +786,7 @@ export function initPlanner(): void {
       if (!s.room || !Array.isArray(s.items) || !Array.isArray(s.openings)) throw new Error("not a bedroom layout file");
       for (const p of Array.isArray(s.plans) ? s.plans : []) {
         if (!p.id || !Array.isArray(p.items)) throw new Error("a saved plan in the file is malformed");
-        plans = plans.filter(x => x.id !== p.id).concat(p);
+        plans = plans.filter(x => x.id !== p.id).concat(retirePlan(p));
       }
       delete s.plans; savePlans();
       state = normalize(s); selId = null; buildRoomForm(); buildSelForm(); draw();

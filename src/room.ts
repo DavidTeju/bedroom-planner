@@ -2,7 +2,7 @@
 // your file here instead.
 import data from "../rooms/femi.json";
 import { among, HINGES, ITEM_KINDS, OPENING_KINDS, SWINGS, WALL_SIDES } from "./types.ts";
-import type { ItemSpec, LayoutSpec, Opening, RoomFile } from "./types.ts";
+import type { ItemSpec, LayoutSpec, Opening, Retired, RoomFile } from "./types.ts";
 
 type Obj = Record<string, unknown>;
 
@@ -77,6 +77,11 @@ export function parseRoom(v: unknown): RoomFile {
       };
       if (o.slug !== undefined) layout.slug = str(o.slug, at("slug"));
       return layout;
+    }),
+    retired: (f.retired === undefined ? [] : list(f.retired, "retired")).map((v, i): Retired => {
+      const o = obj(v, `retired[${i}]`), gone: Retired = { name: str(o.name, `retired[${i}].name`) };
+      if (o.now !== undefined) gone.now = str(o.now, `retired[${i}].now`);
+      return gone;
     })
   };
 }

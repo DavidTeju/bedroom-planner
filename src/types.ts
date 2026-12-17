@@ -130,6 +130,12 @@ export interface LayoutSpec {
   items: ItemSpec[];
 }
 
+// A piece the layouts once had: gone, or renamed to now.
+export interface Retired {
+  name: string;
+  now?: string;
+}
+
 export interface RoomFile {
   name: string;
   room: Room;
@@ -138,4 +144,5 @@ export interface RoomFile {
   theme: Theme;
   prints: Record<string, Omit<Print, "file">>;
   layouts: LayoutSpec[];
+  retired: Retired[]; // so layouts saved before a change open with the room's pieces as they are now
 }

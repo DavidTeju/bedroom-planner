@@ -148,6 +148,10 @@ ready-made layouts, the bench, the lighting estimate, the cloth shapes and the p
    which then show a made-up picture.
 5. A layout with a `slug` opens from `/<slug>/`, which needs a small page in `public/<slug>/`
    like the ones here; leave `slug` out otherwise.
+6. When you take a piece out of the layouts or rename it, list its old `name` under `retired`, with
+   `now` naming it as it is now if it was renamed. A browser's saved layout or plan that still has
+   it then loses it or renames it in place, and gains the lights its ready-made layout has and it
+   lacks; everything else stays where it was put. Leave `retired` out if nothing has gone.
 
 The planner refuses a room file with a mistake, and the browser console and `npm test` name the
 field, such as `openings[1].wall must be one of N, E, S, W`. Many tests in `tests/core.test.ts`

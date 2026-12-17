@@ -188,6 +188,60 @@ test("every ready-made layout is lit by Femi's own lights alone, and nothing on 
   for (const p of out) assert.deepEqual(p, { name: p.name, lights: OWN_LIGHTS, onCeiling: [] });
 });
 
+// The lights the layouts had before they held only Femi's own, where the window layout put them.
+const OLD_LIGHTS: Partial<Item>[] = [
+  { name: "Floor lamp", kind: "lamp", x: 1, y: 151, w: 12, d: 12, h: 64 },
+  { name: "Plug-in swing-arm sconce", kind: "sconce", x: 125, y: 99, w: 4, d: 6, h: 12, z: 46 },
+  { name: "Mika cactus lamp (yours)", kind: "lamp", x: 116, y: 85, w: 8, d: 8, h: 15, z: 22 },
+  { name: "BÖJA table lamp (yours)", kind: "lamp", x: 5.375, y: 55.875, w: 8, d: 8, h: 16, z: 48.375 },
+  { name: "PELARBOJ glow lamp (yours)", kind: "lamp", x: 42.25, y: 3, w: 4.5, d: 4.5, h: 4, z: 74.75 }
+];
+const isLight = (i: Item) => i.kind === "lamp" || i.kind === "sconce";
+// A layout as a browser saved it before the change: the plan's pieces with the old lights instead of his own.
+const oldSave = (items: Item[]): Item[] => [...items.filter(i => !isLight(i)), ...OLD_LIGHTS.map((l, n) => piece({ ...l, id: "old" + n }))];
+
+test("a layout saved with the old lights opens with Femi's own, every other piece where he left it", async () => {
+  const fresh = await loadCore();
+  const window = must(fresh.BUILTIN.find(p => p.name === "Bed facing the window"));
+  const items = oldSave(window.items);
+  const bed = must(items.find(i => i.kind === "bed"));
+  bed.x += 5;
+  const helmetSpot = must(items.find(i => i.name === "PELARBOJ glow lamp (yours)"));
+  helmetSpot.x = 60;
+  const saved = { ...fresh.DEFAULT, planId: window.id, items };
+  const { state } = await loadCore({ [fresh.KEY]: JSON.stringify(saved) });
+  const byName = (list: Item[], name: string) => must(list.find(i => i.name === name), name);
+  assert.deepEqual(state.items.filter(isLight).map(i => i.name).sort(), OWN_LIGHTS);
+  assert.deepEqual(JSON.parse(JSON.stringify(state.items.filter(i => !isLight(i)))), JSON.parse(JSON.stringify(items.filter(i => !isLight(i)))), "the other pieces, the moved bed included, are untouched");
+  assert.deepEqual([byName(state.items, "BÖJA table lamp (yours)").x, byName(state.items, "BÖJA table lamp (yours)").y], [5.375, 55.875], "the BÖJA stays where he put it");
+  const helmet = byName(state.items, "Helmet lamp (yours)");
+  assert.deepEqual([helmet.x, helmet.y, helmet.z, helmet.lm], [60, 3, 74.75, 200], "the PELARBOJ is the helmet lamp, where he put it");
+  for (const name of ["VARMBLIXT donut wall lamp (yours)", "Shandells night light (yours)"]) {
+    const [got, want] = [byName(state.items, name), byName(window.items, name)];
+    assert.deepEqual([got.x, got.y, got.z, got.lm], [want.x, want.y, want.z, want.lm], name + " comes in where the window layout has it");
+  }
+  assert.equal(new Set(state.items.map(i => i.id)).size, state.items.length, "every piece keeps its own id");
+});
+
+test("a saved plan with the old lights opens with Femi's own, placed as the layout it was made from has them", async () => {
+  const fresh = await loadCore();
+  const corner = must(fresh.BUILTIN.find(p => p.name === "Corner bed, maximum storage"));
+  const plan = { id: "imine", name: "Mine", items: oldSave(corner.items) };
+  const { plans } = await loadCore({ [fresh.PLANS_KEY]: JSON.stringify([plan]) });
+  const items = must(plans[0]).items;
+  assert.deepEqual(items.filter(isLight).map(i => i.name).sort(), OWN_LIGHTS);
+  const ring = must(items.find(i => i.name === "VARMBLIXT donut wall lamp (yours)"));
+  assert.deepEqual([ring.x, ring.y], [98, 48], "the ring hangs where the corner layout has it");
+});
+
+test("a floor lamp added from the presets after the change stays", async () => {
+  const fresh = await loadCore();
+  const window = must(fresh.BUILTIN.find(p => p.name === "Bed facing the window"));
+  const items = [...window.items, piece({ id: "inew", name: "Floor lamp", kind: "lamp", x: 60, y: 120, h: 64 })];
+  const { state } = await loadCore({ [fresh.KEY]: JSON.stringify({ ...fresh.DEFAULT, planId: window.id, items }) });
+  assert.deepEqual(state.items.map(i => i.name), items.map(i => i.name));
+});
+
 test("the BÖJA is the reading light: it stands at the head of an open side of the bed, on the piece beside it", async () => {
   const { BUILTIN, clearances, kindOf, state } = await loadCore();
   const out = JSON.parse(JSON.stringify(BUILTIN.map(p => {

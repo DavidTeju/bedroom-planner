@@ -124,5 +124,11 @@
         {"name": "Print: The edge of Half Dome", "kind": "art", "x": 128, "y": 121, "w": 1, "d": 18, "h": 24, "z": 52, "photos": ["half-dome-edge"]}
       ]
     }
+  ],
+  "retired": [
+    {"name": "Floor lamp"},
+    {"name": "Plug-in swing-arm sconce"},
+    {"name": "Mika cactus lamp (yours)"},
+    {"name": "PELARBOJ glow lamp (yours)", "now": "Helmet lamp (yours)"}
   ]
 }
