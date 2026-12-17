@@ -265,17 +265,17 @@ test("the BÖJA is the reading light: it stands at the head of an open side of t
   ]);
 });
 
-test("the VARMBLIXT ring hangs on the wall the foot of the bed faces, in line with the bed, 60 to 66 in up unless a door is in the way", async () => {
+test("the VARMBLIXT ring hangs high on the wall the foot of the bed faces, in line with the bed, above the tops of the doors and windows on that wall", async () => {
   const { BUILTIN, clearances, frontDir, OPPOSITE, state } = await loadCore();
   const out = JSON.parse(JSON.stringify(BUILTIN.map(p => {
     state.items = p.items;
     const bed = must(p.items.find(i => i.kind === "bed")), ring = must(p.items.find(i => /VARMBLIXT/.test(i.name)));
-    const foot = OPPOSITE[bed.headSide], along = foot === "N" || foot === "S", mid = ring.z + ring.h / 2;
+    const foot = OPPOSITE[bed.headSide], along = foot === "N" || foot === "S";
     const c = clearances(ring), onWall = Math.min(c.N, c.S, c.E, c.W) <= state.room.flush;
     const centre = along ? ring.x + ring.w / 2 : ring.y + ring.d / 2, [lo, hi] = along ? [bed.x, bed.x + bed.w] : [bed.y, bed.y + bed.d];
-    const overDoor = state.openings.some(o => o.kind === "door" && o.wall === foot && ring.z >= o.h);
+    const tops = state.openings.filter(o => o.wall === foot).map(o => o.sill + o.h), high = ring.z >= Math.max(80, ...tops) && ring.z + ring.h <= state.room.H;
     return { name: p.name, kind: ring.kind, size: [ring.w, ring.d].sort((a, b) => b - a).concat(ring.h), onWall, facesBed: frontDir(ring) === bed.headSide,
-      inLine: centre > lo && centre < hi, height: overDoor || (mid >= 60 && mid <= 66) };
+      inLine: centre > lo && centre < hi, height: high };
   })));
   for (const p of out) assert.deepEqual(p, { name: p.name, kind: "sconce", size: [12, 4, 12], onWall: true, facesBed: true, inLine: true, height: true });
 });
