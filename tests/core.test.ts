@@ -276,7 +276,7 @@ test("the VARMBLIXT ring hangs on a wall a bit high, over the foot end of the be
     const [x0, x1] = fx === null ? [bed.x, bed.x + bed.w] : [fx, fx], [y0, y1] = fy === null ? [bed.y, bed.y + bed.d] : [fy, fy];
     const cx = ring.x + ring.w / 2, cy = ring.y + ring.d / 2;
     const near = Math.hypot(cx - Math.min(Math.max(cx, x0), x1), cy - Math.min(Math.max(cy, y0), y1)) <= 30;
-    return { name: p.name, kind: ring.kind, size: [ring.w, ring.d].sort((a, b) => b - a).concat(ring.h), onWall, overFoot: near, high: ring.z >= 60 && ring.z + ring.h <= state.room.H };
+    return { name: p.name, kind: ring.kind, size: [ring.w, ring.d].sort((a, b) => b - a).concat(ring.h), onWall, overFoot: near, high: ring.z + ring.h / 2 >= 60 && ring.z + ring.h <= state.room.H };
   })));
   for (const p of out) assert.deepEqual(p, { name: p.name, kind: "sconce", size: [12, 4, 12], onWall: true, overFoot: true, high: true });
 });

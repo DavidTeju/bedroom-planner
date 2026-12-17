@@ -28,9 +28,9 @@ means writing one file.
   drawer (17 × 17 × 22, estimated from a photo), and the BÖJA woven bamboo egg lamp (8 × 16).
 - **Lights:** only the four Femi owns, in every layout. The BÖJA stands on the nightstand (on the
   dresser by the bed's head in the corner layout) as the reading light. IKEA's VARMBLIXT, an orange
-  glass ring 12 in across and 4 in deep, hangs a bit high on a wall over the foot end of the bed (per Femi): on the south wall above
-  the Sea stack print in the window layout, which is where it hangs today, and on the in-push
-  beside the foot of the bed in the corner and centred layouts, 72 to 90 in up. His helmet lamp sits on top of the shoe shelf, and Anthropologie's Shandells
+  glass ring 12 in across and 4 in deep, hangs a bit high on a wall over the foot end of the bed (per Femi): on the south wall at
+  print height in the window layout, where it hangs today (the prints are planned, not hung), and on the in-push
+  beside the foot of the bed in the corner and centred layouts, its middle 62 to 95 in up. His helmet lamp sits on top of the shoe shelf, and Anthropologie's Shandells
   paper-shade night light (5 × 3 × 2½ in, as listed) plugs in under the window about 12 in up.
   Wall lights are drawn by name (`wallLight` in `src/core.ts`): a VARMBLIXT as a glass ring, a
   night light as a small paper shade, anything else as a swing-arm sconce.
