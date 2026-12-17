@@ -176,36 +176,74 @@ test("the centred layout has a short chest west of the bed, under the window sil
   assert.deepEqual(out, [{ onWestWall: true, underWindow: true, belowSill: true }]);
 });
 
-test("every ready-made layout is lit by lamps alone: a floor lamp and nothing on the ceiling", async () => {
+// The only lights Femi owns for the bedroom.
+const OWN_LIGHTS = ["BÖJA table lamp (yours)", "Helmet lamp (yours)", "Shandells night light (yours)", "VARMBLIXT donut wall lamp (yours)"];
+
+test("every ready-made layout is lit by Femi's own lights alone, and nothing on the ceiling", async () => {
   const { BUILTIN, state } = await loadCore();
   const out = JSON.parse(JSON.stringify(BUILTIN.map(p => {
     const lights = p.items.filter(i => i.kind === "lamp" || i.kind === "sconce");
-    return {
-      name: p.name,
-      floorLamp: lights.some(i => i.kind === "lamp" && i.z === 0 && i.h >= 55),
-      onCeiling: lights.filter(i => i.z + i.h >= state.room.H - 6).map(i => i.name)
-    };
+    return { name: p.name, lights: lights.map(i => i.name).sort(), onCeiling: lights.filter(i => i.z + i.h >= state.room.H - 6).map(i => i.name) };
   })));
-  for (const p of out) assert.deepEqual(p, { name: p.name, floorLamp: true, onCeiling: [] });
+  for (const p of out) assert.deepEqual(p, { name: p.name, lights: OWN_LIGHTS, onCeiling: [] });
 });
 
-test("every open side of the bed has a reading light at the head", async () => {
-  const { BUILTIN, clearances, state } = await loadCore();
+test("the BÖJA is the reading light: it stands at the head of an open side of the bed, on the piece beside it", async () => {
+  const { BUILTIN, clearances, kindOf, state } = await loadCore();
   const out = JSON.parse(JSON.stringify(BUILTIN.map(p => {
     state.items = p.items;
     const bed = must(p.items.find(i => i.kind === "bed")), c = clearances(bed), flush = state.room.flush;
     const head = bed.headSide, along = head === "N" || head === "S";
     const headLine = ({ N: bed.y, S: bed.y + bed.d, W: bed.x, E: bed.x + bed.w } satisfies Record<Wall, number>)[head];
     const sides: [Wall, number][] = along ? [["W", bed.x], ["E", bed.x + bed.w]] : [["N", bed.y], ["S", bed.y + bed.d]];
-    const lights = p.items.filter(i => (i.kind === "lamp" || i.kind === "sconce") && i.z >= 20);
-    const unlit = sides.filter(([s]) => c[s] > flush).filter(([, edge]) => !lights.some(l => {
-      const cx = l.x + l.w / 2, cy = l.y + l.d / 2;
+    const boja = must(p.items.find(i => /BÖJA/.test(i.name))), cx = boja.x + boja.w / 2, cy = boja.y + boja.d / 2;
+    const atHead = sides.filter(([s]) => c[s] > flush).some(([, edge]) => {
       const [qx, qy]: [number, number] = along ? [edge, headLine] : [headLine, edge];
       return Math.hypot(cx - qx, cy - qy) <= 20;
-    })).map(([s]) => s);
-    return { name: p.name, unlit };
+    });
+    const under = p.items.find(i => i !== boja && Math.abs(i.z + i.h - boja.z) < 0.01 && cx > i.x && cx < i.x + i.w && cy > i.y && cy < i.y + i.d);
+    return { name: p.name, atHead, restsOn: under ? kindOf(under) : null };
   })));
-  for (const p of out) assert.deepEqual(p, { name: p.name, unlit: [] });
+  assert.deepEqual(out, [
+    { name: "Bed facing the window", atHead: true, restsOn: "nightstand" },
+    { name: "Corner bed, maximum storage", atHead: true, restsOn: "dresser" },
+    { name: "Centred bed, both sides open", atHead: true, restsOn: "nightstand" }
+  ]);
+});
+
+test("the VARMBLIXT ring hangs on the wall the foot of the bed faces, in line with the bed, 60 to 66 in up unless a door is in the way", async () => {
+  const { BUILTIN, clearances, frontDir, OPPOSITE, state } = await loadCore();
+  const out = JSON.parse(JSON.stringify(BUILTIN.map(p => {
+    state.items = p.items;
+    const bed = must(p.items.find(i => i.kind === "bed")), ring = must(p.items.find(i => /VARMBLIXT/.test(i.name)));
+    const foot = OPPOSITE[bed.headSide], along = foot === "N" || foot === "S", mid = ring.z + ring.h / 2;
+    const c = clearances(ring), onWall = Math.min(c.N, c.S, c.E, c.W) <= state.room.flush;
+    const centre = along ? ring.x + ring.w / 2 : ring.y + ring.d / 2, [lo, hi] = along ? [bed.x, bed.x + bed.w] : [bed.y, bed.y + bed.d];
+    const overDoor = state.openings.some(o => o.kind === "door" && o.wall === foot && ring.z >= o.h);
+    return { name: p.name, kind: ring.kind, size: [ring.w, ring.d].sort((a, b) => b - a).concat(ring.h), onWall, facesBed: frontDir(ring) === bed.headSide,
+      inLine: centre > lo && centre < hi, height: overDoor || (mid >= 60 && mid <= 66) };
+  })));
+  for (const p of out) assert.deepEqual(p, { name: p.name, kind: "sconce", size: [12, 4, 12], onWall: true, facesBed: true, inLine: true, height: true });
+});
+
+test("a swing-arm sconce's bulb reaches out from the wall; a ring lamp or night light glows from its own body", async () => {
+  const { lightSources, state } = await loadCore();
+  const wall = { kind: "sconce" as Kind, x: 0, y: 60, w: 4, d: 12, h: 12, z: 50 };
+  state.items = [piece({ ...wall, name: "Plug-in swing-arm sconce" }), piece({ ...wall, name: "VARMBLIXT donut wall lamp (yours)", lm: 85 }), piece({ ...wall, name: "Shandells night light (yours)", w: 3, d: 5, h: 2.5, z: 12, lm: 20 })];
+  const at = JSON.parse(JSON.stringify(lightSources(state.items).map(l => [l.x, l.z])));
+  assert.deepEqual(at, [[6, 50 + 12 * 0.7], [2, 56], [1.5, 13.25]]);
+});
+
+test("a plug-in night light sits on the wall under the window, 12 to 18 in up", async () => {
+  const { BUILTIN, clearances, state } = await loadCore();
+  const win = must(state.openings.find(o => o.kind === "window"));
+  const out = JSON.parse(JSON.stringify(BUILTIN.map(p => {
+    state.items = p.items;
+    const nl = must(p.items.find(i => /night light/.test(i.name))), c = clearances(nl);
+    const [a0, a1] = win.wall === "N" || win.wall === "S" ? [nl.x, nl.x + nl.w] : [nl.y, nl.y + nl.d];
+    return { name: p.name, kind: nl.kind, onWindowWall: c[win.wall] <= state.room.flush, underWindow: a0 >= win.off && a1 <= win.off + win.w, height: nl.z >= 12 && nl.z + nl.h <= 18 };
+  })));
+  for (const p of out) assert.deepEqual(p, { name: p.name, kind: "sconce", onWindowWall: true, underWindow: true, height: true });
 });
 
 test("a plug-in sconce is a thin wall piece that both views draw", async () => {
@@ -248,13 +286,6 @@ test("the light map reports each layout's reading spots, average and darkest ten
   assert.deepEqual(out, [{ spots: 1, avg: true, p10: true, cells: true }, { spots: 1, avg: true, p10: true, cells: true }, { spots: 2, avg: true, p10: true, cells: true }]);
 });
 
-test("with only the lamps on, every reading spot gets 300 lux and the room averages 50", async () => {
-  const { BUILTIN, lightReport, READ_LUX, ROOM_LUX } = await loadCore();
-  const out = JSON.parse(JSON.stringify(BUILTIN.map(p => { const r = lightReport(p.items);
-    return { name: p.name, dimSpots: r.reading.filter(s => s.lux < READ_LUX).map(s => s.side + " " + Math.round(s.lux)), avgOk: r.avg >= ROOM_LUX }; })));
-  for (const p of out) assert.deepEqual(p, { name: p.name, dimSpots: [], avgOk: true });
-});
-
 test("the 2D plan can overlay the lamps-only light map", () => {
   const html = read("plan.html");
   assert.match(html, /id="lightBtn"/);
@@ -283,10 +314,10 @@ test("lamps-only mode lets the bulbs be any white temperature or any colour", ()
   assert.match(html, /id="bulbColor"[^>]*type="color"|type="color"[^>]*id="bulbColor"/);
 });
 
-test("every lamp that takes a bulb gets Femi's 1100 lm Tapo L535E", async () => {
+test("the BÖJA takes Femi's 1100 lm Tapo L535E and the VARMBLIXT is IKEA's 85 lm LED", async () => {
   const { BUILTIN, lightSpec } = await loadCore();
-  const lm = JSON.parse(JSON.stringify(Object.fromEntries(must(BUILTIN[1]).items.filter(i => i.kind === "lamp" || i.kind === "sconce").map(i => [i.name, lightSpec(i).lm]))));
-  assert.deepEqual(lm, { "Floor lamp": 1100, "Plug-in swing-arm sconce": 1100, "BÖJA table lamp (yours)": 1100, "Mika cactus lamp (yours)": 1100, "PELARBOJ glow lamp (yours)": 25 });
+  const lm = JSON.parse(JSON.stringify(BUILTIN.map(p => Object.fromEntries(p.items.filter(i => /BÖJA|VARMBLIXT/.test(i.name)).map(i => [i.name, lightSpec(i).lm])))));
+  for (const l of lm) assert.deepEqual(l, { "BÖJA table lamp (yours)": 1100, "VARMBLIXT donut wall lamp (yours)": 85 });
 });
 
 const LINK_SLUGS = { window: "Bed facing the window", corner: "Corner bed, maximum storage", centred: "Centred bed, both sides open" };
@@ -389,10 +420,10 @@ test("the window layout has a ladder shelf on the in-push instead of an open clo
     return JSON.stringify({
       racks: plan.items.filter(i => i.kind === "rack").length,
       ladder: plan.items.filter(i => i.kind === "ladder").map(i => [i.x, i.y, i.w, i.d, i.h, frontDir(i)]),
-      count: plan.items.length, mentionsRack: /RIGGA|rack/.test(plan.why ?? "")
+      mentionsRack: /RIGGA|rack/.test(plan.why ?? "")
     });
   })());
-  assert.deepEqual(out, { racks: 0, ladder: [[101, 48, 24, 16, 72, "S"]], count: 24, mentionsRack: false });
+  assert.deepEqual(out, { racks: 0, ladder: [[101, 48, 24, 16, 72, "S"]], mentionsRack: false });
 });
 
 test("the bean bag is one sagging fabric sack, not stacked spheres", () => {

@@ -1,4 +1,4 @@
-import { $, alongWall, buildSelForm, canTurn, clearances, draw, ENDS, esc, footprint, ftin, giltFrame, hooks, initPlanner, isBad, kindOf, lightReport, luxColor, moveTo, n, opSeg, parts, photoPanes, PRINTS, READ_LUX, ROOM_LUX, sel, select, selId, state, swingGeom, tier, turnOf, wallGap, WALLS, wardrobeSwings, targetOf } from "./core.ts";
+import { $, alongWall, buildSelForm, canTurn, clearances, draw, ENDS, esc, footprint, ftin, giltFrame, hooks, initPlanner, isBad, kindOf, lightReport, luxColor, moveTo, n, opSeg, parts, photoPanes, PRINTS, READ_LUX, ROOM_LUX, sel, select, selId, state, swingGeom, tier, turnOf, wallGap, wallLight, WALLS, wardrobeSwings, targetOf } from "./core.ts";
 import type { LightReport, Part, Segment } from "./core.ts";
 import type { Item, Opening, Wall } from "./types.ts";
 import { among, WALL_SIDES } from "./types.ts";
@@ -44,7 +44,10 @@ function planDeco(it: Item): string {
       for (let a = 1; a < 4; a++) g += longX ? seg(x + 1, y + d * a / 4, x + w - 1, y + d * a / 4) : seg(x + w * a / 4, y + 1, x + w * a / 4, y + d - 1);
     } else if (k === "chair") g += box(x + 5, y + 5, w - 10, d - 10, "deco-fill", 4);
     else if (k === "plant" || k === "lamp") g += `<circle class="deco-fill" cx="${x + w / 2}" cy="${y + d / 2}" r="${Math.min(w, d) / 2 - 1}"/>`;
-    else if (k === "sconce") g += `<circle class="deco-fill" cx="${x + w / 2}" cy="${y + d / 2}" r="${Math.max(w, d) / 2}"/>`;
+    else if (k === "sconce") switch (wallLight(it.name)) {
+      case "arm": g += `<circle class="deco-fill" cx="${x + w / 2}" cy="${y + d / 2}" r="${Math.max(w, d) / 2}"/>`; break;
+      case "ring": case "night": g += box(x + 0.5, y + 0.5, w - 1, d - 1, "deco-fill", 1.5); break;
+    }
     else if (k === "dresser" || k === "nightstand" || k === "shoe" || k === "shelf") g += box(x + 1.2, y + 1.2, w - 2.4, d - 2.4);
     else if (k === "ladder") for (let a = 2; a < (longX ? d : w) - 1; a += 3.5) g += longX ? seg(x + 1, y + a, x + w - 1, y + a) : seg(x + a, y + 1, x + a, y + d - 1);
     else if (k === "beanbag") g += `<ellipse class="deco-fill" cx="${x + w / 2}" cy="${y + d / 2}" rx="${w / 2 - 1}" ry="${d / 2 - 1}"/>`;
@@ -83,7 +86,17 @@ function elevDeco(p: Part, x: number, y: number, w: number, h: number): string {
   } else if (k === "ottoman" && h > 6) g += seg(x, y + 4.5, x + w, y + 4.5) + box(x + 1.5, y + h - 1.6, 2, 1.6, "deco-dark") + box(x + w - 3.5, y + h - 1.6, 2, 1.6, "deco-dark");
   else if (k === "bench" && h > 6) g += seg(x, y + 3, x + w, y + 3) + seg(x + 3, y + 3, x + 3, y + h) + seg(x + w - 3, y + 3, x + w - 3, y + h);
   else if (k === "chair" && h > 12) g += seg(x, y + h * 0.55, x + w, y + h * 0.55) + box(x + 3, y + 2, w - 6, h * 0.55 - 4, "deco", 3);
-  else if (k === "sconce" && h > 4) g += box(x + w / 2 - 1, y + h * 0.5, 2, h * 0.45, "deco-dark") + `<polygon class="deco-fill" points="${x + 0.5},${y + h * 0.5} ${x + w - 0.5},${y + h * 0.5} ${x + w * 0.72},${y} ${x + w * 0.28},${y}"/>`;
+  else if (k === "sconce") {
+    switch (wallLight(p.it.name)) {
+      case "ring": { // orange glass round a hole
+        const cx = x + w / 2, cy = y + h / 2, r = Math.min(w, h) / 2;
+        g += `<circle class="deco-fill" cx="${cx}" cy="${cy}" r="${r - 0.3}" style="fill:#e8742a"/><circle class="deco-fill" cx="${cx}" cy="${cy}" r="${r * 0.36}"/>`;
+        break;
+      }
+      case "night": g += box(x + w / 2 - 0.6, y + h * 0.3, 1.2, h * 0.7, "deco-dark") + `<polygon class="deco-fill" points="${x + 0.3},${y + h} ${x + w - 0.3},${y + h} ${x + w * 0.8},${y} ${x + w * 0.2},${y}"/>`; break;
+      case "arm": if (h > 4) g += box(x + w / 2 - 1, y + h * 0.5, 2, h * 0.45, "deco-dark") + `<polygon class="deco-fill" points="${x + 0.5},${y + h * 0.5} ${x + w - 0.5},${y + h * 0.5} ${x + w * 0.72},${y} ${x + w * 0.28},${y}"/>`; break;
+    }
+  }
   else if (k === "art" && w > 6) {
     // the gilt moulding band by band, a linen liner, then Femi's photo (or a small ridge-and-sun
     // picture), cropped to fill like a print
@@ -302,7 +315,7 @@ function drawViews() {
   const lr = showLight && lastLight;
   $("#legend").innerHTML = `<button id="lightBtn" class="${showLight ? "on" : ""}">Light map, lamps only</button>` + (lr
     ? `<span><span class="lux-scale"></span>10 → 1000 lux at 30″</span><span>Reading spots ${lr.reading.map(s => Math.round(s.lux)).join(" / ")} lux (aim ${READ_LUX}+)</span>
-       <span>Room average ${Math.round(lr.avg)} lux, darkest tenth ${Math.round(lr.p10)} (aim ${ROOM_LUX}+)</span><span>Bulbs: Tapo L535E, 1100 lm, in every lamp but the PELARBOJ</span>`
+       <span>Room average ${Math.round(lr.avg)} lux, darkest tenth ${Math.round(lr.p10)} (aim ${ROOM_LUX}+)</span><span>Lights: ${lr.src.map(l => `${esc(l.it.name)} ${l.lm} lm`).join(", ")}</span>`
     : "") + `<b>Wall views:</b>
     <span><i></i>on the wall (within ${n(r.flush)}″)</span>
     <span><i class="near"></i>close (within ${n(r.near)}″)</span>

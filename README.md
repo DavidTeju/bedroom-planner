@@ -17,14 +17,24 @@ means writing one file.
   Selected panel; the rules then use the wall-aligned box that holds it. The
   **View** picker switches between the 3D, top, wall and standing-inside views, and **Show**
   turns on the grid, door swings and names. **Simulate lights**
-  turns off daylight and the ceiling fixture and lights each lamp and sconce. Its bulb control sets
-  every lamp to a white temperature (2500 to 6500K, the Tapo L535E's range) or any colour, and
-  remembers the choice in that browser.
+  turns off daylight and the ceiling fixture and lights each lamp and wall light. Its bulb control
+  sets every light but the VARMBLIXT, whose orange glass keeps its own colour, to a white
+  temperature (2500 to 6500K, the Tapo L535E's range) or any colour, and remembers the choice in
+  that browser.
 - **Femi's own pieces** are modelled from his photos: the green IKEA VILHATTEN wardrobe
   (38⅝ × 22½ × 74¾, a full door and a short door over two drawers, white knobs), the black-brown
   LACK wall shelf unit beside it as the shoe shelf (11¾ × 11 × 74¾), the grey upholstered bed with a
   channel-tufted headboard under a sage pinch-quilted comforter, his wood nightstand with a cane
   drawer (17 × 17 × 22, estimated from a photo), and the BÖJA woven bamboo egg lamp (8 × 16).
+- **Lights:** only the four Femi owns, in every layout. The BÖJA stands on the nightstand (on the
+  dresser by the bed's head in the corner layout) as the reading light. IKEA's VARMBLIXT, an orange
+  glass ring 12 in across and 4 in deep, hangs on the wall the foot of the bed faces, about 63 in
+  up: between the closet door and the window in the window layout, and on the in-push in the
+  corner layout. In the centred layout the bedroom door fills that wall at that height, so the
+  ring hangs over the door, about 88 in up. His helmet lamp sits on top of the shoe shelf, and Anthropologie's Shandells
+  paper-shade night light (5 × 3 × 2½ in, as listed) plugs in under the window about 12 in up.
+  Wall lights are drawn by name (`wallLight` in `src/core.ts`): a VARMBLIXT as a glass ring, a
+  night light as a small paper shade, anything else as a swing-arm sconce.
 - **Palette, Clay and indigo** (`theme` in the room file): the walls stay cream, because the room is
   rented and Femi can't paint them. Colour comes from what he owns plus a terracotta throw over the
   foot of the bed, an indigo pillow that echoes his Adire hanging, jute rugs and chests painted deep
@@ -72,11 +82,15 @@ lamps on, on a face-up plane 30 in off the floor, plus each bed reading spot (10
 open edge, 14 in from the head, 8 in above the mattress). Direct light follows the inverse-square
 and cosine laws from each bulb, with each shade sending a set share downward and solid furniture
 casting shadows. Light bounced off the room is added evenly, treating the room as an integrating
-sphere with 50% average reflectance and 85% luminaire efficiency. The floor lamp and sconces
-assume Femi's Tapo L535E smart bulb (1100 lm, E26), and so do his BÖJA and Mika; only
-the PELARBOJ, which has a built-in LED, is a guess. The targets in the
-tests are 300 lux at each reading spot and a 50 lux room average. It is an estimate for
-comparing layouts, not a photometric survey.
+sphere with 50% average reflectance and 85% luminaire efficiency. A lamp with a socket gets
+Femi's Tapo L535E smart bulb (1100 lm, E26), which is what the BÖJA takes; a light with its own
+LED gives its lumens as `lm` in the room file. The VARMBLIXT is IKEA's 85 lm; the helmet lamp's
+200 lm and the night light's 20 lm are guesses. A swing-arm sconce's bulb sits 4 in out from the
+wall on its arm; a ring or night light glows from its own middle. The 2D plan's light map aims
+for 300 lux at each reading spot and a 50 lux room average. Femi's current lights miss the
+reading aim in every layout, because the BÖJA sits barely above the mattress, and only the
+window layout reaches the room average. It is an estimate for comparing layouts, not a
+photometric survey.
 
 Both pages share `src/core.ts` and `src/core.css`: the room from its file, the ready-made layouts,
 saved state, the collision and door-swing rules, and the sidebar. They read and write the same

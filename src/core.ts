@@ -358,24 +358,36 @@ export function inWardrobeSwing(it: Item): boolean {
 export const isBad = (it: Item): boolean => outside(it) || blockers(it).length > 0 || inSwing(it) || inWardrobeSwing(it);
 
 /* ---------- light: an estimate of how bright each spot is with only the lamps on ---------- */
-// Lumens per light and the share its shade sends downward. Every lamp with a socket takes Femi's
-// Tapo L535E smart bulb (1100 lm, E26, 2500-6500K); the PELARBOJ has its own built-in LED.
+// Lumens per light and the share its shade sends downward. A lamp with a socket takes Femi's
+// Tapo L535E smart bulb (1100 lm, E26, 2500-6500K); a light with its own LED gives lm in the room file.
 export function lightSpec(it: Item): { lm: number; down: number } {
-  const nm = it.name.toLowerCase();
   if (it.lm && it.lm > 0) return { lm: it.lm, down: it.down ?? 0.5 };
-  if (/pelarboj/.test(nm)) return { lm: 25, down: 0.5 };
   if (kindOf(it) === "sconce") return { lm: 1100, down: 0.8 };
   if (it.z === 0 && it.h >= 40) return { lm: 1100, down: 0.45 };
   return { lm: 1100, down: 0.5 };
 }
+// What a wall light looks like, by its name: a glowing glass ring (IKEA VARMBLIXT), a plug-in
+// night light, or else a swing-arm sconce whose arm holds its shade out from the wall.
+export type WallLight = "ring" | "night" | "arm";
+export function wallLight(name: string): WallLight {
+  const nm = name.toLowerCase();
+  if (/varmblixt|donut|ring lamp/.test(nm)) return "ring";
+  if (/night ?light/.test(nm)) return "night";
+  return "arm";
+}
 export const LIGHT_STEP: Record<Wall, [number, number]> = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] };
-// Where each bulb sits: inside the shade, or just off the wall for a sconce.
-export interface Light { it: Item; x: number; y: number; z: number; lm: number; down: number }
+// Where each bulb sits: inside the shade, out on a swing arm, or in the middle of a ring or night light.
+// tint is the colour of a light that keeps its own whatever the bulbs are set to.
+export interface Light { it: Item; x: number; y: number; z: number; lm: number; down: number; tint?: string }
 export function lightSources(items: Item[]): Light[] {
   return items.filter(it => kindOf(it) === "lamp" || kindOf(it) === "sconce").map(it => {
-    const sconce = kindOf(it) === "sconce", [dx, dy] = sconce ? LIGHT_STEP[frontDir(it)] : [0, 0];
-    return { it, x: it.x + it.w / 2 + dx * 4, y: it.y + it.d / 2 + dy * 4,
-      z: sconce ? it.z + it.h * 0.7 : it.z + it.h - Math.min(it.h * 0.3, 10) / 2, ...lightSpec(it) };
+    const cx = it.x + it.w / 2, cy = it.y + it.d / 2, spec = lightSpec(it);
+    if (kindOf(it) === "lamp") return { it, x: cx, y: cy, z: it.z + it.h - Math.min(it.h * 0.3, 10) / 2, ...spec };
+    switch (wallLight(it.name)) {
+      case "arm": { const [dx, dy] = LIGHT_STEP[frontDir(it)]; return { it, x: cx + dx * 4, y: cy + dy * 4, z: it.z + it.h * 0.7, ...spec }; }
+      case "ring": return { it, x: cx, y: cy, z: it.z + it.h / 2, ...spec, tint: "#ff8a3d" }; // VARMBLIXT's orange glass
+      case "night": return { it, x: cx, y: cy, z: it.z + it.h / 2, ...spec };
+    }
   });
 }
 export const LUM_EFF = 0.85, REFLECT = 0.5, M_PER_IN = 0.0254;
@@ -434,7 +446,7 @@ export const READ_LUX = 300, ROOM_LUX = 50;
 export interface ReadingSpot { side: Wall; x: number; y: number; z: number; lux: number }
 export interface LightReport {
   map: { step: number; cols: number; rows: number; vals: (number | null)[]; pz: number };
-  reading: ReadingSpot[]; bounce: number; avg: number; p10: number;
+  reading: ReadingSpot[]; bounce: number; avg: number; p10: number; src: Light[];
 }
 export function lightReport(items: Item[], pz = 30, step = 3): LightReport {
   const { W, L } = state.room, src = lightSources(items), boxes = lightBoxes(items), bounce = bounceLux(src);
@@ -459,7 +471,7 @@ export function lightReport(items: Item[], pz = 30, step = 3): LightReport {
       reading.push({ side, x, y, z, lux: at(x, y, z) });
     }
   }
-  return { map: { step, cols, rows, vals, pz }, reading, bounce,
+  return { map: { step, cols, rows, vals, pz }, reading, bounce, src,
     avg: open.reduce((s, v) => s + v, 0) / Math.max(open.length, 1), p10: open[Math.floor(open.length * 0.1)] ?? 0 };
 }
 // Position along a wall as seen from inside the room, left to right.

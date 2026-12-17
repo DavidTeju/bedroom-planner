@@ -4,7 +4,7 @@ import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { CSS2DRenderer, CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
-import { $, buildSelForm, BUILTIN, clearances, currentPlan, draw, esc, formField, frontDir, giltFrame, HINGE_SET, hooks, initPlanner, isBad, kelvinRGB, kindOf, lightSources, moveTo, n, openAngle, openPlan, OPPOSITE, opSeg, parts, photoPanes, PRINTS, sel, select, selId, state, swingGeom, THEME, THROW_DROP, targetOf, throwRoom, topOf, turnOf, wardrobeSwings, type BandTone, type Part, type Swing } from "./core.ts";
+import { $, buildSelForm, BUILTIN, clearances, currentPlan, draw, esc, formField, frontDir, giltFrame, HINGE_SET, hooks, initPlanner, isBad, kelvinRGB, kindOf, lightSources, moveTo, n, openAngle, openPlan, OPPOSITE, opSeg, parts, photoPanes, PRINTS, sel, select, selId, state, swingGeom, THEME, THROW_DROP, targetOf, throwRoom, topOf, turnOf, wallLight, wardrobeSwings, type BandTone, type Part, type Swing } from "./core.ts";
 import { drapePoint, pillowPoint, type DrapeBed, type Point } from "./cloth.ts";
 import { kuwahara } from "./kuwahara.ts";
 import { stepDoor, type DoorSwing } from "./doors.ts";
@@ -101,6 +101,8 @@ const MIRROR = new THREE.MeshStandardMaterial({ color: 0xe6edf2, roughness: 0.03
 const GLASS = new THREE.MeshStandardMaterial({ color: 0xcfe8f5, roughness: 0.05, metalness: 0.2, transparent: true, opacity: 0.28 });
 const SKY = new THREE.MeshBasicMaterial({ color: 0xd9ecf7 });
 const SHADE = new THREE.MeshStandardMaterial({ color: 0xfff3d6, emissive: 0xffcf7a, emissiveIntensity: 0.55, roughness: 1 });
+// VARMBLIXT's orange glass, lit from inside by its own LED.
+const AMBER_GLASS = new THREE.MeshStandardMaterial({ color: 0xe0651f, emissive: 0xff7a2a, emissiveIntensity: 0.35, roughness: 0.15 });
 
 // Box whose (x, z) is its centre and y its underside.
 function bxm(g: THREE.Object3D, w: number, h: number, d: number, x: number, y: number, z: number, m: THREE.Material, round = 0): THREE.Mesh | null {
@@ -128,8 +130,8 @@ function ball(g: THREE.Object3D, r: number, x: number, y: number, z: number, m: 
   return mesh;
 }
 // Ring standing upright, facing the front.
-function ring(g: THREE.Object3D, R: number, tube: number, x: number, y: number, z: number, m: THREE.Material) {
-  const mesh = new THREE.Mesh(new THREE.TorusGeometry(R, tube, 8, 28), m);
+function ring(g: THREE.Object3D, R: number, tube: number, x: number, y: number, z: number, m: THREE.Material, sides = 8, around = 28) {
+  const mesh = new THREE.Mesh(new THREE.TorusGeometry(R, tube, sides, around), m);
   mesh.position.set(x, y, z);
   g.add(mesh);
   return mesh;
@@ -987,17 +989,43 @@ const MODELS: Record<Kind, (g: THREE.Group, x: ModelSpec) => void> = {
       ball(g, rad * 0.3, 0, h * 0.42, 0, SHADE);
       return;
     }
+    if (/helmet/.test(name)) { // a glowing dome on a low base, shaped like a helmet
+      cyl(g, rad * 0.9, rad, h * 0.15, 0, h * 0.075, 0, DARK_METAL, "y", 24);
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2), SHADE);
+      dome.scale.set(rad, h * 0.85, rad); dome.position.y = h * 0.15;
+      dome.userData.noCast = true;
+      g.add(dome);
+      return;
+    }
     cyl(g, rad * 0.55, rad * 0.65, 1, 0, 0.5, 0, DARK_METAL, "y", 24);
     cyl(g, 0.4, 0.4, h - shadeH, 0, (h - shadeH) / 2, 0, DARK_METAL);
     cyl(g, rad * 0.6, rad, shadeH, 0, h - shadeH / 2, 0, SHADE, "y", 24);
   },
-  // Plug-in swing-arm sconce: a wall plate, an arm reaching out and a shade over the bed.
-  sconce(g, { a, dp, h }) {
-    const rad = Math.min(a / 2, 3), shadeH = Math.min(h * 0.45, 5.5), reach = dp / 2 + rad * 0.6;
-    bxm(g, Math.min(a * 0.45, 2.6), Math.min(h * 0.45, 4.5), 0.6, 0, h * 0.2, -dp / 2 + 0.3, BRASS, 0.2);
-    cyl(g, 0.3, 0.3, reach + dp / 2, 0, h * 0.42, (reach - dp / 2) / 2, BRASS, "z");
-    cyl(g, 0.3, 0.3, h - shadeH - h * 0.42, 0, (h * 0.42 + h - shadeH) / 2, reach, BRASS);
-    cyl(g, rad * 0.55, rad, shadeH, 0, h - shadeH / 2, reach, SHADE, "y", 24);
+  // A wall light: IKEA's VARMBLIXT glass ring, a plug-in night light under a paper shade, or a
+  // plug-in swing-arm sconce, a wall plate with an arm holding its shade out over the bed.
+  sconce(g, { a, dp, h, name }) {
+    switch (wallLight(name)) {
+      case "ring": {
+        const outer = Math.min(a, h) / 2, tube = Math.min(dp / 2, outer * 0.4);
+        ring(g, outer - tube, tube, 0, h / 2, 0, AMBER_GLASS, 24, 48).userData.noCast = true;
+        break;
+      }
+      case "night": {
+        bxm(g, Math.min(a * 0.35, 1.8), h * 0.8, 0.8, 0, h * 0.1, -dp / 2 + 0.4, TRIM, 0.2);
+        const paper = cyl(g, a * 0.36, a * 0.46, h, 0, h / 2, 0.3, SHADE, "y", 24);
+        paper.scale.z = dp * 0.9 / (a * 0.92);
+        paper.userData.noCast = true;
+        break;
+      }
+      case "arm": {
+        const rad = Math.min(a / 2, 3), shadeH = Math.min(h * 0.45, 5.5), reach = dp / 2 + rad * 0.6;
+        bxm(g, Math.min(a * 0.45, 2.6), Math.min(h * 0.45, 4.5), 0.6, 0, h * 0.2, -dp / 2 + 0.3, BRASS, 0.2);
+        cyl(g, 0.3, 0.3, reach + dp / 2, 0, h * 0.42, (reach - dp / 2) / 2, BRASS, "z");
+        cyl(g, 0.3, 0.3, h - shadeH - h * 0.42, 0, (h * 0.42 + h - shadeH) / 2, reach, BRASS);
+        cyl(g, rad * 0.55, rad, shadeH, 0, h - shadeH / 2, reach, SHADE, "y", 24);
+        break;
+      }
+    }
   },
   plant(g, { a, dp, h, r }) {
     const rad = Math.min(a, dp) / 2, potH = Math.min(h * 0.3, 11), leaf = cached("leaf", () => new THREE.MeshStandardMaterial({ color: 0x4f8a5b, roughness: 0.9, flatShading: true }));
@@ -1225,13 +1253,14 @@ function lamplight() {
   const colour = bulbColour();
   SHADE.emissiveIntensity = night ? 2.4 : 0.55;
   SHADE.emissive.set(night ? colour : 0xffcf7a);
+  AMBER_GLASS.emissiveIntensity = night ? 2.2 : 0.35;
   SKY.color.set(night ? 0x1c2534 : 0xd9ecf7);
   if (matCache.has("fixture")) (matCache.get("fixture") as THREE.MeshStandardMaterial).emissiveIntensity = night ? 0 : 0.9;
   for (const l of [...lampG.children]) { if (l instanceof THREE.PointLight) l.dispose(); lampG.remove(l); }
   if (!night) return;
   // the same bulbs, places and lumens as the core's light estimate
   for (const l of lightSources(state.items)) {
-    const light = new THREE.PointLight(colour, l.lm * 8, 0, 2);
+    const light = new THREE.PointLight(l.tint ? new THREE.Color(l.tint) : colour, l.lm * 8, 0, 2);
     light.position.set(l.x, l.z, l.y);
     lampG.add(light);
   }
